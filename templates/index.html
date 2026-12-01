@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Profile Card Generator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="page-header">
+      <div>
+        <span class="eyebrow">Flask POST &amp; UI Sync</span>
+        <h1>User Profile Card Generator</h1>
+        <p class="subtitle">
+          Submit profile details via <code>POST /api/profile-card</code>. The backend validates, formats, and returns structured card data for the UI.
+        </p>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="load-sample-btn" class="btn btn-secondary">Load Sample</button>
+        <button type="button" id="reset-form-btn" class="btn btn-ghost">Reset</button>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <section class="panel form-panel" aria-labelledby="form-heading">
+        <div class="panel-header">
+          <h2 id="form-heading">Profile Details</h2>
+          <span id="request-status" class="status-pill status-idle">Ready</span>
+        </div>
+
+        <form id="profile-form" method="POST" action="/" novalidate>
+          <div id="form-alert" class="form-alert {% if not errors %}hidden{% endif %}" role="alert">
+            {% if errors %}Please fix the highlighted fields below.{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label for="name">Full Name <span class="required">*</span></label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              maxlength="80"
+              placeholder="e.g. Ada Lovelace"
+              value="{{ form_values.name }}"
+              required
+            />
+            <p class="field-error" id="error-name">{{ errors.get('name', '') }}</p>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label for="role">Role / Headline</label>
+              <input
+                id="role"
+                name="role"
+                type="text"
+                maxlength="80"
+                placeholder="e.g. Product Engineer"
+                value="{{ form_values.role }}"
+              />
+              <p class="field-error" id="error-role">{{ errors.get('role', '') }}</p>
+            </div>
+
+            <div class="field-group">
+              <label for="location">Location</label>
+              <input
+                id="location"
+                name="location"
+                type="text"
+                maxlength="60"
+                placeholder="e.g. Bengaluru, IN"
+                value="{{ form_values.location }}"
+              />
+              <p class="field-error" id="error-location">{{ errors.get('location', '') }}</p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label for="bio">Bio <span class="required">*</span></label>
+              <span id="bio-counter" class="char-counter">0 / 320</span>
+            </div>
+            <textarea
+              id="bio"
+              name="bio"
+              rows="4"
+              maxlength="320"
+              placeholder="Share what you build, learn, or care about..."
+              required
+            >{{ form_values.bio }}</textarea>
+            <p class="field-error" id="error-bio">{{ errors.get('bio', '') }}</p>
+          </div>
+
+          <div class="field-group">
+            <label for="image_url">Avatar Image URL <span class="required">*</span></label>
+            <input
+              id="image_url"
+              name="image_url"
+              type="url"
+              maxlength="500"
+              placeholder="https://example.com/avatar.jpg"
+              value="{{ form_values.image_url }}"
+              required
+            />
+            <p class="field-hint">Must start with <code>http://</code> or <code>https://</code>. Falls back to initials if unreachable.</p>
+            <p class="field-error" id="error-image_url">{{ errors.get('image_url', '') }}</p>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Card Accent Theme</span>
+            <div class="theme-picker" role="radiogroup" aria-label="Card accent theme">
+              {% for key, token in themes.items() %}
+              <label class="theme-chip">
+                <input
+                  type="radio"
+                  name="theme"
+                  value="{{ key }}"
+                  {% if form_values.theme == key %}checked{% endif %}
+                />
+                <span class="theme-swatch" style="--swatch: {{ token.accent }};"></span>
+                <span>{{ token.label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="form-footer">
+            <button type="submit" id="submit-btn" class="btn btn-primary">
+              Generate Profile Card
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel preview-panel" aria-labelledby="preview-heading">
+        <div class="panel-header">
+          <h2 id="preview-heading">Formatted Profile Card</h2>
+          <div class="preview-actions">
+            <button type="button" id="copy-json-btn" class="btn btn-ghost btn-sm" {% if not card %}disabled{% endif %}>
+              Copy Card JSON
+            </button>
+          </div>
+        </div>
+
+        <div id="empty-state" class="empty-state {% if card %}hidden{% endif %}">
+          <div class="empty-avatar">?</div>
+          <h3>No card generated yet</h3>
+          <p>Fill out the form on the left and submit it to inspect the backend-formatted profile card.</p>
+        </div>
+
+        <article
+          id="profile-card"
+          class="profile-card {% if not card %}hidden{% endif %}"
+          style="--card-accent: {{ card.theme_tokens.accent if card else '#4f46e5' }}; --card-soft: {{ card.theme_tokens.soft if card else '#eef2ff' }};"
+        >
+          <div class="card-banner">
+            <span id="card-id" class="card-id">{{ card.id if card else '' }}</span>
+          </div>
+
+          <div class="card-body">
+            <div class="avatar-wrapper">
+              <img
+                id="card-avatar"
+                class="card-avatar {% if not card %}hidden{% endif %}"
+                src="{{ card.image_url if card else '' }}"
+                alt="{{ card.name if card else 'Profile avatar' }}"
+              />
+              <div id="card-initials" class="card-initials hidden">
+                {{ card.initials if card else '?' }}
+              </div>
+            </div>
+
+            <div class="card-identity">
+              <h3 id="card-name">{{ card.name if card else '' }}</h3>
+              <div class="card-subline">
+                <span id="card-handle" class="card-handle">{{ card.handle if card else '' }}</span>
+                <span id="card-role" class="card-role-badge">{{ card.role if card else '' }}</span>
+              </div>
+              <p id="card-location" class="card-location {% if not card or not card.location %}hidden{% endif %}">
+                {{ card.location if card else '' }}
+              </p>
+            </div>
+
+            <p id="card-bio" class="card-bio">{{ card.bio if card else '' }}</p>
+
+            <dl class="card-stats">
+              <div class="stat-box">
+                <dt>Words</dt>
+                <dd id="card-words">{{ card.stats.bio_words if card else 0 }}</dd>
+              </div>
+              <div class="stat-box">
+                <dt>Characters</dt>
+                <dd id="card-chars">{{ card.stats.bio_characters if card else 0 }}</dd>
+              </div>
+              <div class="stat-box">
+                <dt>Theme</dt>
+                <dd id="card-theme">{{ card.theme_tokens.label if card else '' }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <footer class="card-footer">
+            <span>Processed on backend</span>
+            <time id="card-timestamp" datetime="{{ card.generated_at_iso if card else '' }}">
+              {{ card.generated_at if card else '' }}
+            </time>
+          </footer>
+        </article>
+
+        <details class="payload-inspector" id="payload-inspector">
+          <summary>POST Request &amp; Response Inspector</summary>
+          <div class="inspector-grid">
+            <div>
+              <h4>Sent Request (<code>POST /api/profile-card</code>)</h4>
+              <pre id="inspector-request">{}</pre>
+            </div>
+            <div>
+              <h4>Backend Response</h4>
+              <pre id="inspector-response">{}</pre>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      <span>Created by <strong>Janakiraman E</strong></span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <a href="mailto:jaganjk1018@gmail.com">jaganjk1018@gmail.com</a>
+    </footer>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
+
